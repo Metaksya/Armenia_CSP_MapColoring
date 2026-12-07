@@ -1,0 +1,1243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Armenia CSP Map Coloring Visualizer</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #0b1120;
+      color: #e2e8f0;
+    }
+    .mono {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    .node-circle {
+      transition: fill 220ms ease, stroke 220ms ease, transform 180ms ease;
+      cursor: pointer;
+    }
+    .edge-line {
+      transition: stroke 200ms ease, stroke-width 200ms ease, opacity 200ms ease;
+    }
+    /* Custom subtle scrollbar */
+    ::-webkit-scrollbar {
+      width: 7px;
+      height: 7px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #475569;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-amber-500/30 selection:text-amber-200">
+  <!-- Top Header Bar -->
+  <header class="border-b border-slate-800 bg-slate-900/90 backdrop-blur px-4 sm:px-6 py-3.5">
+    <div class="max-w-[1520px] mx-auto flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center shadow-lg shadow-orange-500/20">
+          <svg class="w-5 h-5 text-slate-950" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
+            <circle cx="12" cy="12" r="3" />
+            <circle cx="5" cy="7" r="2.2" />
+            <circle cx="19" cy="7" r="2.2" />
+            <circle cx="6" cy="18" r="2.2" />
+            <circle cx="18" cy="18" r="2.2" />
+            <path d="M7.1 8.2L9.6 10.2M16.9 8.2L14.4 10.2M7.8 16.5L10 14.1M16.2 16.5L14 14.1" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-bold tracking-tight text-white">
+            Armenia CSP Map Coloring Visualizer
+          </h1>
+          <p class="text-xs text-slate-400">
+            11 Administrative Regions (SH, LO, TV, AG, KT, GH, AR, YV, AT, VD, SY) · 20 Border Constraints · AC-3, MRV, Degree, LCV &amp; Forward Checking
+          </p>
+        </div>
+      </div>
+
+      <!-- Preset & Color Count Controls -->
+      <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+        <div class="flex items-center gap-1.5 bg-slate-800/90 border border-slate-700 rounded-xl px-2.5 py-1.5">
+          <span class="text-xs font-medium text-slate-400">Preset:</span>
+          <select id="presetSelect" class="bg-transparent text-xs sm:text-sm font-semibold text-amber-300 focus:outline-none cursor-pointer">
+            <option value="armenia_standard" class="bg-slate-900 text-slate-100">Armenia Standard (11V, 20E)</option>
+            <option value="hub_k4_unsat" class="bg-slate-900 text-slate-100">Kotayk–Ararat Hub Tightened (+1 Edge)</option>
+            <option value="central_clique_k4" class="bg-slate-900 text-slate-100">Central K₄ Core (KT, YV, AT, AG)</option>
+            <option value="sparse_tree_like" class="bg-slate-900 text-slate-100">Low-Density Corridor (12 Edges)</option>
+          </select>
+        </div>
+
+        <div class="flex items-center gap-1 bg-slate-800/90 border border-slate-700 rounded-xl p-1">
+          <span class="text-xs font-medium text-slate-400 px-2">Colors k:</span>
+          <button id="k3Btn" type="button" class="px-3 py-1 rounded-lg text-xs font-bold transition cursor-pointer">
+            k = 3
+          </button>
+          <button id="k4Btn" type="button" class="px-3 py-1 rounded-lg text-xs font-bold transition cursor-pointer">
+            k = 4
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main 3-Column Workspace -->
+  <main class="flex-1 max-w-[1520px] w-full mx-auto p-4 sm:p-5 grid grid-cols-1 lg:grid-cols-12 gap-4">
+    <!-- Left Column: Solver Controls & Playback (3 cols) -->
+    <section class="lg:col-span-3 flex flex-col gap-4">
+      <!-- Algorithm Toggles Card -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-xl">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-sm font-bold uppercase tracking-wider text-slate-300">Solver Heuristics &amp; Inference</h2>
+          <button id="presetOptimizedBtn" type="button" class="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-teal-500/15 text-teal-300 border border-teal-500/30 hover:bg-teal-500/25 transition cursor-pointer">
+            All On
+          </button>
+        </div>
+
+        <div class="space-y-2.5 text-sm">
+          <!-- Baseline info badge -->
+          <div class="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-800/60 border border-slate-700/70">
+            <div>
+              <p class="font-semibold text-slate-200 text-xs">Chronological Backtracking</p>
+              <p class="text-[11px] text-slate-400">Core DFS search engine (always active)</p>
+            </div>
+            <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-slate-700 text-slate-300">Base</span>
+          </div>
+
+          <label class="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-800/40 hover:bg-slate-800/80 border border-slate-800 transition cursor-pointer">
+            <div>
+              <p class="font-semibold text-slate-100 text-xs">AC-3 Preprocessing</p>
+              <p class="text-[11px] text-slate-400">Arc-consistency pruning before search</p>
+            </div>
+            <input id="toggleAc3" type="checkbox" class="w-4 h-4 accent-amber-500 rounded cursor-pointer" checked />
+          </label>
+
+          <label class="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-800/40 hover:bg-slate-800/80 border border-slate-800 transition cursor-pointer">
+            <div>
+              <p class="font-semibold text-slate-100 text-xs">MRV Heuristic</p>
+              <p class="text-[11px] text-slate-400">Minimum Remaining Values (fail-first)</p>
+            </div>
+            <input id="toggleMrv" type="checkbox" class="w-4 h-4 accent-amber-500 rounded cursor-pointer" checked />
+          </label>
+
+          <label class="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-800/40 hover:bg-slate-800/80 border border-slate-800 transition cursor-pointer">
+            <div>
+              <p class="font-semibold text-slate-100 text-xs">Degree Heuristic</p>
+              <p class="text-[11px] text-slate-400">Tie-breaker: most unassigned neighbors</p>
+            </div>
+            <input id="toggleDegree" type="checkbox" class="w-4 h-4 accent-amber-500 rounded cursor-pointer" checked />
+          </label>
+
+          <label class="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-800/40 hover:bg-slate-800/80 border border-slate-800 transition cursor-pointer">
+            <div>
+              <p class="font-semibold text-slate-100 text-xs">LCV Value Ordering</p>
+              <p class="text-[11px] text-slate-400">Least Constraining Value first</p>
+            </div>
+            <input id="toggleLcv" type="checkbox" class="w-4 h-4 accent-amber-500 rounded cursor-pointer" checked />
+          </label>
+
+          <label class="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-800/40 hover:bg-slate-800/80 border border-slate-800 transition cursor-pointer">
+            <div>
+              <p class="font-semibold text-slate-100 text-xs">Forward Checking</p>
+              <p class="text-[11px] text-slate-400">Prunes neighbor domains on assignment</p>
+            </div>
+            <input id="toggleFc" type="checkbox" class="w-4 h-4 accent-amber-500 rounded cursor-pointer" checked />
+          </label>
+        </div>
+
+        <div class="mt-3 pt-3 border-t border-slate-800 flex items-center gap-2">
+          <button id="presetNaiveBtn" type="button" class="flex-1 py-1.5 px-2.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition cursor-pointer">
+            Naive BT Only
+          </button>
+          <button id="presetFcMrvBtn" type="button" class="flex-1 py-1.5 px-2.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition cursor-pointer">
+            FC + MRV + Deg
+          </button>
+        </div>
+      </div>
+
+      <!-- Step-by-Step Playback Controls Card -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-xl flex flex-col gap-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-bold uppercase tracking-wider text-slate-300">Playback &amp; Execution</h2>
+          <span id="stepCounterBadge" class="mono text-xs font-semibold px-2.5 py-0.5 rounded-full bg-slate-800 text-amber-300 border border-slate-700">
+            Step 0 / 0
+          </span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <button id="playPauseBtn" type="button" class="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-md shadow-amber-500/20 transition cursor-pointer">
+            <span id="playPauseIcon">▶</span>
+            <span id="playPauseLabel">Play</span>
+          </button>
+          <button id="stepForwardBtn" type="button" class="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 transition cursor-pointer">
+            <span>⏭</span>
+            <span>Step Forward</span>
+          </button>
+          <button id="solveInstantBtn" type="button" class="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-bold bg-teal-500/20 hover:bg-teal-500/30 text-teal-200 border border-teal-500/40 transition cursor-pointer">
+            <span>⚡</span>
+            <span>Instant Solve</span>
+          </button>
+          <button id="resetBtn" type="button" class="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition cursor-pointer">
+            <span>↺</span>
+            <span>Step Reset</span>
+          </button>
+        </div>
+
+        <!-- Speed Slider -->
+        <div class="pt-1">
+          <div class="flex items-center justify-between text-xs mb-1">
+            <span class="text-slate-400 font-medium">Playback Speed</span>
+            <span id="speedLabel" class="mono font-semibold text-amber-300">450 ms / step</span>
+          </div>
+          <input id="speedSlider" type="range" min="80" max="1400" step="20" value="450" class="w-full accent-amber-500 cursor-pointer" />
+        </div>
+
+        <!-- Scrubber Timeline -->
+        <div>
+          <input id="timelineSlider" type="range" min="0" max="0" value="0" class="w-full accent-teal-400 cursor-pointer" />
+        </div>
+      </div>
+    </section>
+
+    <!-- Center Column: Interactive Armenia Graph / Stylized Map (5 cols) -->
+    <section class="lg:col-span-5 bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-xl flex flex-col justify-between">
+      <!-- Graph Top Header & Color Legend -->
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+        <div>
+          <h2 class="text-sm font-bold uppercase tracking-wider text-slate-300">Armenia Constraint Graph</h2>
+          <p class="text-xs text-slate-400">
+            Click any region to inspect its domain &amp; neighbors · <span class="text-amber-400 font-semibold">KT (deg 6)</span> central hub
+          </p>
+        </div>
+        <div id="colorLegend" class="flex flex-wrap items-center gap-1.5"></div>
+      </div>
+
+      <!-- SVG Map / Constraint Graph -->
+      <div class="relative flex-1 min-h-[430px] bg-slate-950/80 border border-slate-800/90 rounded-xl overflow-hidden flex items-center justify-center">
+        <svg id="armeniaSvg" viewBox="0 0 760 540" class="w-full h-full max-h-[540px] select-none">
+          <defs>
+            <radialGradient id="hubGlow" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#f59e0b" stop-opacity="0.32" />
+              <stop offset="100%" stop-color="#f59e0b" stop-opacity="0" />
+            </radialGradient>
+            <pattern id="gridPattern" width="40" height="40" patternUnits="userSpaceOnUse">
+              <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#1e293b" stroke-width="0.7" opacity="0.55" />
+            </pattern>
+          </defs>
+
+          <!-- Subtle background grid & stylized regional silhouette hint -->
+          <rect width="760" height="540" fill="url(#gridPattern)" />
+
+          <!-- Stylized Armenia boundary contour behind graph -->
+          <path
+            d="M 110 85 L 265 55 L 485 78 L 620 145 L 595 255 L 545 335 L 675 435 L 575 505 L 455 435 L 335 425 L 185 385 L 85 315 L 135 205 Z"
+            fill="#0f172a"
+            stroke="#1e293b"
+            stroke-width="2.5"
+            stroke-dasharray="7 5"
+          />
+
+          <!-- Glow around Kotayk (KT) central hub -->
+          <circle cx="415" cy="215" r="56" fill="url(#hubGlow)" />
+
+          <!-- Edges Group -->
+          <g id="edgesLayer"></g>
+
+          <!-- Nodes Group -->
+          <g id="nodesLayer"></g>
+        </svg>
+
+        <!-- Bottom-left Graph Stats Pill -->
+        <div class="absolute bottom-3 left-3 bg-slate-900/90 backdrop-blur border border-slate-700/80 rounded-xl px-3 py-1.5 text-[11px] flex items-center gap-3">
+          <span>Nodes: <strong id="statNodes" class="mono text-white">11</strong></span>
+          <span>Edges: <strong id="statEdges" class="mono text-white">20</strong></span>
+          <span>Avg Deg: <strong id="statAvgDeg" class="mono text-teal-300">3.64</strong></span>
+        </div>
+
+        <!-- Bottom-right Custom Edge Toggle Hint -->
+        <div class="absolute bottom-3 right-3 bg-slate-900/90 backdrop-blur border border-slate-700/80 rounded-xl px-3 py-1.5 text-[11px] text-slate-300">
+          <button id="toggleCustomEdgeModeBtn" type="button" class="font-semibold text-amber-300 hover:text-amber-200 transition cursor-pointer">
+            + Edit Custom Edges
+          </button>
+        </div>
+      </div>
+
+      <!-- Custom Graph Edge Editor Drawer (Hidden unless toggled) -->
+      <div id="customEdgePanel" class="hidden mt-3 bg-slate-950 border border-amber-500/30 rounded-xl p-3">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+          <span class="text-xs font-bold text-amber-300">Custom Border Edge Editor</span>
+          <span class="text-[11px] text-slate-400">Add or remove any border edge and re-run solver</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <select id="edgeFromSelect" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white"></select>
+          <span class="text-slate-400 text-xs font-bold">↔</span>
+          <select id="edgeToSelect" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white"></select>
+          <button id="addEdgeBtn" type="button" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 transition cursor-pointer">
+            Add Edge
+          </button>
+          <button id="removeEdgeBtn" type="button" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40 transition cursor-pointer">
+            Remove Edge
+          </button>
+          <button id="resetArmeniaEdgesBtn" type="button" class="ml-auto px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 transition cursor-pointer">
+            Restore 20 Borders
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Column: Live Telemetry & Domain Inspector (4 cols) -->
+    <section class="lg:col-span-4 flex flex-col gap-4">
+      <!-- Live Telemetry Metrics Grid -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-xl">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-sm font-bold uppercase tracking-wider text-slate-300">Live Solver Telemetry</h2>
+          <span id="statusBadge" class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
+            READY
+          </span>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-2 gap-2.5 mb-3">
+          <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3">
+            <p class="text-[11px] text-slate-400 font-medium">Consistency Checks</p>
+            <p id="telemetryChecks" class="mono text-xl font-bold text-white mt-0.5">0</p>
+          </div>
+          <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3">
+            <p class="text-[11px] text-slate-400 font-medium">Backtracks</p>
+            <p id="telemetryBacktracks" class="mono text-xl font-bold text-amber-400 mt-0.5">0</p>
+          </div>
+          <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3">
+            <p class="text-[11px] text-slate-400 font-medium">Assigned Regions</p>
+            <p id="telemetryAssigned" class="mono text-xl font-bold text-teal-300 mt-0.5">0 / 11</p>
+          </div>
+          <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3">
+            <p class="text-[11px] text-slate-400 font-medium">Border Constraints</p>
+            <p id="telemetryBorders" class="mono text-sm font-bold text-emerald-400 mt-1.5">20 / 20 OK</p>
+          </div>
+        </div>
+
+        <!-- Current Step Explanation Box -->
+        <div class="bg-slate-950 border border-slate-800 rounded-xl p-3">
+          <div class="flex items-center justify-between gap-2 mb-1">
+            <span id="stepActionTag" class="mono text-[11px] font-bold uppercase px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">
+              INIT
+            </span>
+            <span id="activeVarPill" class="mono text-xs text-slate-400">Active: —</span>
+          </div>
+          <p id="stepExplanation" class="text-xs sm:text-sm text-slate-200 leading-relaxed">
+            Configure heuristics or press Play / Step Forward to trace constraint propagation and backtracking search on Armenia's regions.
+          </p>
+        </div>
+      </div>
+
+      <!-- Inspected Region & All Domains Card -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-xl flex-1 flex flex-col min-h-[300px]">
+        <div class="flex items-center justify-between mb-2.5">
+          <h2 class="text-sm font-bold uppercase tracking-wider text-slate-300">Region Domain Inspector</h2>
+          <span id="inspectedRegionTitle" class="text-xs font-bold text-amber-300">Kotayk (KT) · deg 6</span>
+        </div>
+
+        <!-- Selected Region Detail Box -->
+        <div id="inspectedRegionCard" class="bg-slate-950/90 border border-slate-800 rounded-xl p-3 mb-3 text-xs space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="text-slate-400">Assigned Color:</span>
+            <span id="inspectedAssigned" class="mono font-bold text-slate-200">None (Unassigned)</span>
+          </div>
+          <div class="flex items-center justify-between">
+            <span class="text-slate-400">Remaining Domain:</span>
+            <div id="inspectedDomainChips" class="flex items-center gap-1"></div>
+          </div>
+          <div>
+            <span class="text-slate-400">Adjacent Regions: </span>
+            <span id="inspectedNeighbors" class="mono text-slate-300"></span>
+          </div>
+        </div>
+
+        <!-- Compact Table of All 11 Regions' Domains -->
+        <div class="flex-1 overflow-y-auto pr-1 space-y-1.5" id="allDomainsList"></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // =========================================================================
+    // 1. ARMENIA ADMINISTRATIVE REGIONS & GRAPH DEFINITION
+    // =========================================================================
+    const REGIONS = [
+      { id: "SH", name: "Shirak",       x: 155, y: 95  },
+      { id: "LO", name: "Lori",         x: 350, y: 82  },
+      { id: "TV", name: "Tavush",       x: 565, y: 112 },
+      { id: "AG", name: "Aragatsotn",   x: 235, y: 215 },
+      { id: "KT", name: "Kotayk",       x: 415, y: 215 }, // Central Hub (degree 6)
+      { id: "GH", name: "Gegharkunik",  x: 585, y: 245 },
+      { id: "AR", name: "Armavir",      x: 135, y: 315 },
+      { id: "YV", name: "Yerevan",      x: 305, y: 295 },
+      { id: "AT", name: "Ararat",       x: 295, y: 385 },
+      { id: "VD", name: "Vayots Dzor",  x: 485, y: 375 },
+      { id: "SY", name: "Syunik",       x: 610, y: 465 }
+    ];
+
+    const DEFAULT_EDGES = [
+      ["SH", "LO"], ["SH", "AG"],
+      ["LO", "TV"], ["LO", "AG"], ["LO", "KT"],
+      ["TV", "KT"], ["TV", "GH"],
+      ["AG", "AR"], ["AG", "KT"], ["AG", "YV"],
+      ["AR", "YV"], ["AR", "AT"],
+      ["YV", "KT"], ["YV", "AT"],
+      ["KT", "GH"], ["KT", "AT"],
+      ["GH", "AT"], ["GH", "VD"],
+      ["AT", "VD"],
+      ["VD", "SY"]
+    ];
+
+    const PALETTE_4 = [
+      { name: "Red",    code: "R", hex: "#ef4444", text: "#ffffff", badge: "bg-red-500/20 text-red-300 border-red-500/40" },
+      { name: "Green",  code: "G", hex: "#22c55e", text: "#052e16", badge: "bg-emerald-500/20 text-emerald-300 border-emerald-500/40" },
+      { name: "Blue",   code: "B", hex: "#3b82f6", text: "#ffffff", badge: "bg-blue-500/20 text-blue-300 border-blue-500/40" },
+      { name: "Yellow", code: "Y", hex: "#eab308", text: "#1c1917", badge: "bg-amber-400/25 text-amber-200 border-amber-400/50" }
+    ];
+
+    // =========================================================================
+    // 2. APPLICATION STATE
+    // =========================================================================
+    let currentEdges = DEFAULT_EDGES.map(e => [...e]);
+    let numColors = 4;
+    let selectedRegionId = "KT";
+    let traceSteps = [];
+    let currentStepIndex = 0;
+    let isPlaying = false;
+    let playTimer = null;
+
+    // DOM References
+    const edgesLayer = document.getElementById("edgesLayer");
+    const nodesLayer = document.getElementById("nodesLayer");
+    const colorLegend = document.getElementById("colorLegend");
+    const stepCounterBadge = document.getElementById("stepCounterBadge");
+    const playPauseBtn = document.getElementById("playPauseBtn");
+    const playPauseIcon = document.getElementById("playPauseIcon");
+    const playPauseLabel = document.getElementById("playPauseLabel");
+    const stepForwardBtn = document.getElementById("stepForwardBtn");
+    const solveInstantBtn = document.getElementById("solveInstantBtn");
+    const resetBtn = document.getElementById("resetBtn");
+    const speedSlider = document.getElementById("speedSlider");
+    const speedLabel = document.getElementById("speedLabel");
+    const timelineSlider = document.getElementById("timelineSlider");
+
+    const toggleAc3 = document.getElementById("toggleAc3");
+    const toggleMrv = document.getElementById("toggleMrv");
+    const toggleDegree = document.getElementById("toggleDegree");
+    const toggleLcv = document.getElementById("toggleLcv");
+    const toggleFc = document.getElementById("toggleFc");
+
+    const presetSelect = document.getElementById("presetSelect");
+    const k3Btn = document.getElementById("k3Btn");
+    const k4Btn = document.getElementById("k4Btn");
+
+    // =========================================================================
+    // 3. GRAPH & CONSTRAINT HELPERS
+    // =========================================================================
+    function buildAdjacency(edges) {
+      const adj = {};
+      for (const r of REGIONS) adj[r.id] = [];
+      for (const [u, v] of edges) {
+        if (!adj[u].includes(v)) adj[u].push(v);
+        if (!adj[v].includes(u)) adj[v].push(u);
+      }
+      return adj;
+    }
+
+    function cloneDomains(domains) {
+      const copy = {};
+      for (const k of Object.keys(domains)) copy[k] = [...domains[k]];
+      return copy;
+    }
+
+    function evaluateBorders(assignment, edges) {
+      let ok = 0;
+      let bad = 0;
+      const badEdges = new Set();
+      for (const [u, v] of edges) {
+        if (assignment[u] && assignment[v]) {
+          if (assignment[u] === assignment[v]) {
+            bad++;
+            badEdges.add(`${u}--${v}`);
+            badEdges.add(`${v}--${u}`);
+          } else {
+            ok++;
+          }
+        }
+      }
+      return { ok, bad, total: edges.length, badEdges };
+    }
+
+    // =========================================================================
+    // 4. CSP SOLVER WITH FULL TRACE RECORDING
+    // =========================================================================
+    function generateSolverTrace(edges, k, options) {
+      const steps = [];
+      const adj = buildAdjacency(edges);
+      const colors = PALETTE_4.slice(0, k).map(c => c.code);
+      const domains = {};
+      for (const r of REGIONS) domains[r.id] = [...colors];
+
+      const assignment = {};
+      let checks = 0;
+      let backtracks = 0;
+      let status = "RUNNING";
+      let highlightEdge = null;
+      let prunedInfo = [];
+
+      function recordStep(tag, activeVar, explanation, extra = {}) {
+        const borderStatus = evaluateBorders(assignment, edges);
+        steps.push({
+          tag,
+          activeVar,
+          explanation,
+          assignment: { ...assignment },
+          domains: cloneDomains(domains),
+          checks,
+          backtracks,
+          status: extra.status || status,
+          highlightEdge: extra.highlightEdge || null,
+          prunedInfo: extra.prunedInfo || []
+        });
+      }
+
+      recordStep(
+        "INIT",
+        null,
+        `Initialized ${REGIONS.length} regions with k=${k} colors (${colors.join(", ")}) and ${edges.length} border constraints.`
+      );
+
+      // Optional AC-3 Preprocessing
+      if (options.ac3) {
+        const queue = [];
+        for (const [u, v] of edges) {
+          queue.push([u, v]);
+          queue.push([v, u]);
+        }
+        let ac3PrunedTotal = 0;
+        let wiped = false;
+
+        while (queue.length > 0 && !wiped) {
+          const [xi, xj] = queue.shift();
+          let revised = false;
+          const kept = [];
+
+          for (const valI of domains[xi]) {
+            let hasSupport = false;
+            for (const valJ of domains[xj]) {
+              checks++;
+              if (valJ !== valI) {
+                hasSupport = true;
+                break;
+              }
+            }
+            if (hasSupport) {
+              kept.push(valI);
+            } else {
+              revised = true;
+              ac3PrunedTotal++;
+            }
+          }
+
+          if (revised) {
+            domains[xi] = kept;
+            if (domains[xi].length === 0) {
+              wiped = true;
+              status = "UNSAT";
+              recordStep(
+                "AC-3 WIPEOUT",
+                xi,
+                `AC-3 emptied domain of ${xi} on arc (${xi}, ${xj}) — problem is unsatisfiable!`,
+                { status: "UNSAT", highlightEdge: [xi, xj] }
+              );
+              return steps;
+            }
+            for (const xk of adj[xi]) {
+              if (xk !== xj) queue.push([xk, xi]);
+            }
+          }
+        }
+
+        recordStep(
+          "AC-3 DONE",
+          null,
+          `AC-3 preprocessing complete (${ac3PrunedTotal} arc-inconsistent values pruned upfront).`
+        );
+      }
+
+      function selectVariable() {
+        const unassigned = REGIONS.map(r => r.id).filter(id => !(id in assignment));
+        if (unassigned.length === 0) return null;
+
+        if (!options.mrv && !options.degree) {
+          return unassigned[0];
+        }
+
+        let bestVar = unassigned[0];
+        let bestKey = null;
+
+        for (const v of unassigned) {
+          const mrvScore = options.mrv ? domains[v].length : 0;
+          const degCount = adj[v].filter(nb => !(nb in assignment)).length;
+          const degScore = options.degree ? -degCount : 0;
+          const key = [mrvScore, degScore, v];
+
+          if (
+            !bestKey ||
+            key[0] < bestKey[0] ||
+            (key[0] === bestKey[0] && key[1] < bestKey[1])
+          ) {
+            bestKey = key;
+            bestVar = v;
+          }
+        }
+        return bestVar;
+      }
+
+      function orderValues(varId) {
+        const vals = [...domains[varId]];
+        if (!options.lcv) return vals;
+
+        const scored = vals.map(val => {
+          let conflicts = 0;
+          for (const nb of adj[varId]) {
+            if (!(nb in assignment)) {
+              for (const nbVal of domains[nb]) {
+                checks++;
+                if (nbVal === val) conflicts++;
+              }
+            }
+          }
+          return { val, conflicts };
+        });
+
+        scored.sort((a, b) => a.conflicts - b.conflicts);
+        return scored.map(s => s.val);
+      }
+
+      function isConsistent(varId, val) {
+        for (const nb of adj[varId]) {
+          if (nb in assignment) {
+            checks++;
+            if (assignment[nb] === val) {
+              return { ok: false, conflictWith: nb };
+            }
+          }
+        }
+        return { ok: true, conflictWith: null };
+      }
+
+      function backtrack() {
+        if (steps.length > 4500) {
+          status = "LIMIT";
+          recordStep("STEP CAP", null, "Reached 4,500 trace steps cap for smooth browser rendering.", { status: "LIMIT" });
+          return false;
+        }
+
+        const varId = selectVariable();
+        if (!varId) {
+          status = "SAT";
+          recordStep(
+            "SOLVED",
+            null,
+            `Valid ${k}-coloring found across all ${REGIONS.length} regions with ${checks} checks and ${backtracks} backtracks!`,
+            { status: "SAT" }
+          );
+          return true;
+        }
+
+        const remCount = domains[varId].length;
+        const degCount = adj[varId].filter(nb => !(nb in assignment)).length;
+        const heuristicNote =
+          options.mrv && options.degree
+            ? `MRV (${remCount} left) + Degree (${degCount} open neighbors)`
+            : options.mrv
+            ? `MRV (${remCount} values left)`
+            : options.degree
+            ? `Degree (${degCount} open neighbors)`
+            : "Static order";
+
+        recordStep(
+          "SELECT VAR",
+          varId,
+          `Selected ${varId} via ${heuristicNote}. Domain: {${domains[varId].join(", ") || "∅"}}.`
+        );
+
+        const orderedVals = orderValues(varId);
+        for (const val of orderedVals) {
+          const consistency = isConsistent(varId, val);
+          if (!consistency.ok) {
+            checks++;
+            recordStep(
+              "CONFLICT",
+              varId,
+              `Tried ${varId} = ${val}, but adjacent ${consistency.conflictWith} already has ${val}.`,
+              { highlightEdge: [varId, consistency.conflictWith] }
+            );
+            continue;
+          }
+
+          assignment[varId] = val;
+          const savedDomains = cloneDomains(domains);
+          domains[varId] = [val];
+
+          let wipeout = false;
+          const prunedList = [];
+
+          if (options.fc) {
+            for (const nb of adj[varId]) {
+              if (!(nb in assignment)) {
+                checks++;
+                if (domains[nb].includes(val)) {
+                  domains[nb] = domains[nb].filter(c => c !== val);
+                  prunedList.push(`${nb} ∖ {${val}}`);
+                  if (domains[nb].length === 0) {
+                    wipeout = true;
+                  }
+                }
+              }
+            }
+          }
+
+          recordStep(
+            "ASSIGN",
+            varId,
+            options.fc
+              ? `Assigned ${varId} = ${val}. Forward Checking ${prunedList.length ? "pruned " + prunedList.join(", ") : "found no domain removals"}.`
+              : `Assigned ${varId} = ${val}.`,
+            { prunedInfo: prunedList }
+          );
+
+          if (!wipeout) {
+            if (backtrack()) return true;
+          } else {
+            recordStep(
+              "WIPEOUT",
+              varId,
+              `Forward Checking detected an empty domain on a neighbor after ${varId} = ${val} — pruning branch early.`
+            );
+          }
+
+          // Undo & backtrack
+          for (const kDom of Object.keys(savedDomains)) {
+            domains[kDom] = savedDomains[kDom];
+          }
+          delete assignment[varId];
+          backtracks++;
+          recordStep(
+            "BACKTRACK",
+            varId,
+            `Backtracking from ${varId} = ${val} (total backtracks: ${backtracks}).`
+          );
+        }
+
+        return false;
+      }
+
+      const solved = backtrack();
+      if (!solved && status === "RUNNING") {
+        status = "UNSAT";
+        recordStep(
+          "UNSATISFIABLE",
+          null,
+          `No valid ${k}-coloring exists for this graph under the current constraints (${checks} checks, ${backtracks} backtracks).`,
+          { status: "UNSAT" }
+        );
+      }
+
+      return steps;
+    }
+
+    // =========================================================================
+    // 5. RENDERING & UI SYNCHRONIZATION
+    // =========================================================================
+    function getColorObj(code) {
+      return PALETTE_4.find(c => c.code === code) || null;
+    }
+
+    function renderLegend() {
+      colorLegend.innerHTML = "";
+      for (let i = 0; i < numColors; i++) {
+        const c = PALETTE_4[i];
+        const chip = document.createElement("span");
+        chip.className = `inline-flex items-center gap-1.5 text-[11px] font-semibold px-2 py-0.5 rounded-full border ${c.badge}`;
+        chip.innerHTML = `<span class="w-2.5 h-2.5 rounded-full" style="background:${c.hex}"></span>${c.name}`;
+        colorLegend.appendChild(chip);
+      }
+    }
+
+    function renderGraph(step) {
+      const adj = buildAdjacency(currentEdges);
+      const borderEval = evaluateBorders(step.assignment, currentEdges);
+
+      edgesLayer.innerHTML = "";
+      for (const [u, v] of currentEdges) {
+        const ru = REGIONS.find(r => r.id === u);
+        const rv = REGIONS.find(r => r.id === v);
+        if (!ru || !rv) continue;
+
+        const isHighlighted =
+          step.highlightEdge &&
+          ((step.highlightEdge[0] === u && step.highlightEdge[1] === v) ||
+            (step.highlightEdge[0] === v && step.highlightEdge[1] === u));
+
+        const isConflict = borderEval.badEdges.has(`${u}--${v}`);
+        const touchesSelected = u === selectedRegionId || v === selectedRegionId;
+
+        let stroke = "#334155";
+        let width = 2.2;
+        if (isConflict) {
+          stroke = "#f43f5e";
+          width = 3.8;
+        } else if (isHighlighted) {
+          stroke = "#f59e0b";
+          width = 3.8;
+        } else if (touchesSelected) {
+          stroke = "#2dd4bf";
+          width = 2.8;
+        }
+
+        const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+        line.setAttribute("x1", ru.x);
+        line.setAttribute("y1", ru.y);
+        line.setAttribute("x2", rv.x);
+        line.setAttribute("y2", rv.y);
+        line.setAttribute("stroke", stroke);
+        line.setAttribute("stroke-width", width);
+        line.setAttribute("class", "edge-line");
+        edgesLayer.appendChild(line);
+      }
+
+      nodesLayer.innerHTML = "";
+      for (const r of REGIONS) {
+        const deg = adj[r.id].length;
+        const assignedCode = step.assignment[r.id];
+        const colorObj = assignedCode ? getColorObj(assignedCode) : null;
+        const isActive = step.activeVar === r.id;
+        const isSelected = selectedRegionId === r.id;
+        const isHub = r.id === "KT";
+        const domLen = (step.domains[r.id] || []).length;
+
+        const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+        g.setAttribute("class", "cursor-pointer");
+        g.addEventListener("click", () => {
+          selectedRegionId = r.id;
+          renderAll();
+        });
+
+        // Outer ring for Kotayk hub or active/selected state
+        if (isActive || isSelected || isHub) {
+          const ring = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+          ring.setAttribute("cx", r.x);
+          ring.setAttribute("cy", r.y);
+          ring.setAttribute("r", isActive ? 34 : 31);
+          ring.setAttribute("fill", "none");
+          ring.setAttribute("stroke", isActive ? "#fbbf24" : isSelected ? "#2dd4bf" : "#f97316");
+          ring.setAttribute("stroke-width", isActive ? "3" : "2");
+          ring.setAttribute("stroke-dasharray", isActive ? "none" : "5 3");
+          g.appendChild(ring);
+        }
+
+        const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+        circle.setAttribute("cx", r.x);
+        circle.setAttribute("cy", r.y);
+        circle.setAttribute("r", 25);
+        circle.setAttribute("fill", colorObj ? colorObj.hex : "#1e293b");
+        circle.setAttribute("stroke", isActive ? "#fef08a" : isSelected ? "#ffffff" : "#64748b");
+        circle.setAttribute("stroke-width", isActive || isSelected ? "3" : "2");
+        circle.setAttribute("class", "node-circle");
+        g.appendChild(circle);
+
+        // Region Code (e.g. KT)
+        const codeText = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        codeText.setAttribute("x", r.x);
+        codeText.setAttribute("y", r.y - 2);
+        codeText.setAttribute("text-anchor", "middle");
+        codeText.setAttribute("dominant-baseline", "middle");
+        codeText.setAttribute("fill", colorObj ? colorObj.text : "#f8fafc");
+        codeText.setAttribute("font-size", "12");
+        codeText.setAttribute("font-weight", "800");
+        codeText.setAttribute("class", "mono");
+        codeText.textContent = r.id;
+        g.appendChild(codeText);
+
+        // Degree & Domain count inside/below node
+        const subText = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        subText.setAttribute("x", r.x);
+        subText.setAttribute("y", r.y + 11);
+        subText.setAttribute("text-anchor", "middle");
+        subText.setAttribute("dominant-baseline", "middle");
+        subText.setAttribute("fill", colorObj ? colorObj.text : "#94a3b8");
+        subText.setAttribute("font-size", "9.5");
+        subText.setAttribute("font-weight", "700");
+        subText.setAttribute("class", "mono");
+        subText.textContent = `d:${deg} | ${domLen}`;
+        g.appendChild(subText);
+
+        // Region Name Label above/below node
+        const nameLabel = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        nameLabel.setAttribute("x", r.x);
+        nameLabel.setAttribute("y", r.y - 35);
+        nameLabel.setAttribute("text-anchor", "middle");
+        nameLabel.setAttribute("fill", isHub ? "#fbbf24" : "#cbd5e1");
+        nameLabel.setAttribute("font-size", "11");
+        nameLabel.setAttribute("font-weight", isHub ? "700" : "500");
+        nameLabel.textContent = `${r.name}${isHub ? " ★" : ""}`;
+        g.appendChild(nameLabel);
+
+        nodesLayer.appendChild(g);
+      }
+
+      const avgDeg = (currentEdges.length * 2) / REGIONS.length;
+      document.getElementById("statNodes").textContent = REGIONS.length;
+      document.getElementById("statEdges").textContent = currentEdges.length;
+      document.getElementById("statAvgDeg").textContent = avgDeg.toFixed(2);
+    }
+
+    function renderTelemetry(step) {
+      const totalSteps = Math.max(0, traceSteps.length - 1);
+      stepCounterBadge.textContent = `Step ${currentStepIndex} / ${totalSteps}`;
+      timelineSlider.max = totalSteps;
+      timelineSlider.value = currentStepIndex;
+
+      document.getElementById("telemetryChecks").textContent = step.checks;
+      document.getElementById("telemetryBacktracks").textContent = step.backtracks;
+      document.getElementById("telemetryAssigned").textContent = `${Object.keys(step.assignment).length} / ${REGIONS.length}`;
+
+      const bEval = evaluateBorders(step.assignment, currentEdges);
+      const bordersEl = document.getElementById("telemetryBorders");
+      if (bEval.bad > 0) {
+        bordersEl.textContent = `${bEval.bad} Conflict(s)`;
+        bordersEl.className = "mono text-sm font-bold text-rose-400 mt-1.5";
+      } else {
+        bordersEl.textContent = `${bEval.ok} / ${bEval.total} OK`;
+        bordersEl.className = "mono text-sm font-bold text-emerald-400 mt-1.5";
+      }
+
+      const statusBadge = document.getElementById("statusBadge");
+      const statusMap = {
+        RUNNING: ["SEARCHING", "bg-amber-500/15 text-amber-300 border-amber-500/40"],
+        SAT:     ["SATISFIABLE", "bg-emerald-500/20 text-emerald-300 border-emerald-500/40"],
+        UNSAT:   ["UNSATISFIABLE", "bg-rose-500/20 text-rose-300 border-rose-500/40"],
+        LIMIT:   ["STEP CAP", "bg-purple-500/20 text-purple-300 border-purple-500/40"]
+      };
+      const [sText, sClass] = statusMap[step.status] || statusMap.RUNNING;
+      statusBadge.textContent = sText;
+      statusBadge.className = `text-xs font-bold px-2.5 py-0.5 rounded-full border ${sClass}`;
+
+      document.getElementById("stepActionTag").textContent = step.tag;
+      document.getElementById("activeVarPill").textContent = `Active: ${step.activeVar || "—"}`;
+      document.getElementById("stepExplanation").textContent = step.explanation;
+    }
+
+    function renderInspector(step) {
+      const adj = buildAdjacency(currentEdges);
+      const reg = REGIONS.find(r => r.id === selectedRegionId) || REGIONS[4];
+      const deg = adj[reg.id].length;
+      const assignedCode = step.assignment[reg.id];
+      const assignedObj = assignedCode ? getColorObj(assignedCode) : null;
+      const dom = step.domains[reg.id] || [];
+
+      document.getElementById("inspectedRegionTitle").textContent = `${reg.name} (${reg.id}) · deg ${deg}`;
+
+      const assignedSpan = document.getElementById("inspectedAssigned");
+      if (assignedObj) {
+        assignedSpan.innerHTML = `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border ${assignedObj.badge}"><span class="w-2 h-2 rounded-full" style="background:${assignedObj.hex}"></span>${assignedObj.name} (${assignedObj.code})</span>`;
+      } else {
+        assignedSpan.innerHTML = `<span class="text-slate-400">None (Unassigned)</span>`;
+      }
+
+      const chipsDiv = document.getElementById("inspectedDomainChips");
+      chipsDiv.innerHTML = "";
+      if (dom.length === 0) {
+        chipsDiv.innerHTML = `<span class="mono text-rose-400 font-bold">∅ Empty</span>`;
+      } else {
+        for (const code of dom) {
+          const c = getColorObj(code);
+          const span = document.createElement("span");
+          span.className = `mono text-[11px] font-bold px-1.5 py-0.5 rounded border ${c.badge}`;
+          span.textContent = code;
+          chipsDiv.appendChild(span);
+        }
+      }
+
+      document.getElementById("inspectedNeighbors").textContent =
+        adj[reg.id].length ? adj[reg.id].join(", ") : "None";
+
+      // All 11 regions compact list
+      const listEl = document.getElementById("allDomainsList");
+      listEl.innerHTML = "";
+      for (const r of REGIONS) {
+        const rDom = step.domains[r.id] || [];
+        const rAssigned = step.assignment[r.id];
+        const rColor = rAssigned ? getColorObj(rAssigned) : null;
+        const isSel = r.id === selectedRegionId;
+
+        const row = document.createElement("button");
+        row.type = "button";
+        row.className = `w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs border text-left transition cursor-pointer ${
+          isSel
+            ? "bg-teal-500/15 border-teal-500/40 text-white"
+            : "bg-slate-950/60 border-slate-800/80 hover:bg-slate-800/70 text-slate-300"
+        }`;
+        row.addEventListener("click", () => {
+          selectedRegionId = r.id;
+          renderAll();
+        });
+
+        const leftPart = `<span class="font-semibold"><span class="mono text-amber-300 mr-1.5">${r.id}</span>${r.name}</span>`;
+        const rightPart = rColor
+          ? `<span class="mono text-[11px] font-bold px-2 py-0.5 rounded border ${rColor.badge}">${rColor.name}</span>`
+          : `<span class="mono text-[11px] ${rDom.length === 0 ? "text-rose-400 font-bold" : "text-slate-400"}">{${rDom.join(",") || "∅"}}</span>`;
+
+        row.innerHTML = leftPart + rightPart;
+        listEl.appendChild(row);
+      }
+    }
+
+    function renderAll() {
+      renderLegend();
+      const step = traceSteps[currentStepIndex] || {
+        tag: "INIT",
+        activeVar: null,
+        explanation: "Ready.",
+        assignment: {},
+        domains: Object.fromEntries(REGIONS.map(r => [r.id, PALETTE_4.slice(0, numColors).map(c => c.code)])),
+        checks: 0,
+        backtracks: 0,
+        status: "RUNNING",
+        highlightEdge: null
+      };
+      renderGraph(step);
+      renderTelemetry(step);
+      renderInspector(step);
+    }
+
+    // =========================================================================
+    // 6. PLAYBACK & SOLVER REBUILD
+    // =========================================================================
+    function stopPlaying() {
+      isPlaying = false;
+      if (playTimer) {
+        clearInterval(playTimer);
+        playTimer = null;
+      }
+      playPauseIcon.textContent = "▶";
+      playPauseLabel.textContent = "Play";
+    }
+
+    function startPlaying() {
+      if (currentStepIndex >= traceSteps.length - 1) {
+        currentStepIndex = 0;
+      }
+      isPlaying = true;
+      playPauseIcon.textContent = "⏸";
+      playPauseLabel.textContent = "Pause";
+
+      const delay = Number(speedSlider.value);
+      playTimer = setInterval(() => {
+        if (currentStepIndex < traceSteps.length - 1) {
+          currentStepIndex++;
+          renderAll();
+        } else {
+          stopPlaying();
+        }
+      }, delay);
+    }
+
+    function rebuildTrace(goToEnd = false) {
+      stopPlaying();
+      const options = {
+        ac3: toggleAc3.checked,
+        mrv: toggleMrv.checked,
+        degree: toggleDegree.checked,
+        lcv: toggleLcv.checked,
+        fc: toggleFc.checked
+      };
+      traceSteps = generateSolverTrace(currentEdges, numColors, options);
+      currentStepIndex = goToEnd ? Math.max(0, traceSteps.length - 1) : 0;
+      renderAll();
+    }
+
+    function updateColorButtons() {
+      if (numColors === 3) {
+        k3Btn.className = "px-3 py-1 rounded-lg text-xs font-bold bg-amber-500 text-slate-950 transition cursor-pointer";
+        k4Btn.className = "px-3 py-1 rounded-lg text-xs font-bold text-slate-300 hover:bg-slate-700 transition cursor-pointer";
+      } else {
+        k4Btn.className = "px-3 py-1 rounded-lg text-xs font-bold bg-amber-500 text-slate-950 transition cursor-pointer";
+        k3Btn.className = "px-3 py-1 rounded-lg text-xs font-bold text-slate-300 hover:bg-slate-700 transition cursor-pointer";
+      }
+    }
+
+    // =========================================================================
+    // 7. EVENT LISTENERS & PRESETS
+    // =========================================================================
+    playPauseBtn.addEventListener("click", () => {
+      if (isPlaying) stopPlaying();
+      else startPlaying();
+    });
+
+    stepForwardBtn.addEventListener("click", () => {
+      stopPlaying();
+      if (currentStepIndex < traceSteps.length - 1) {
+        currentStepIndex++;
+        renderAll();
+      }
+    });
+
+    solveInstantBtn.addEventListener("click", () => {
+      stopPlaying();
+      rebuildTrace(true);
+    });
+
+    resetBtn.addEventListener("click", () => {
+      stopPlaying();
+      currentStepIndex = 0;
+      renderAll();
+    });
+
+    speedSlider.addEventListener("input", () => {
+      speedLabel.textContent = `${speedSlider.value} ms / step`;
+      if (isPlaying) {
+        stopPlaying();
+        startPlaying();
+      }
+    });
+
+    timelineSlider.addEventListener("input", () => {
+      stopPlaying();
+      currentStepIndex = Number(timelineSlider.value);
+      renderAll();
+    });
+
+    for (const cb of [toggleAc3, toggleMrv, toggleDegree, toggleLcv, toggleFc]) {
+      cb.addEventListener("change", () => rebuildTrace(false));
+    }
+
+    k3Btn.addEventListener("click", () => {
+      numColors = 3;
+      updateColorButtons();
+      rebuildTrace(false);
+    });
+
+    k4Btn.addEventListener("click", () => {
+      numColors = 4;
+      updateColorButtons();
+      rebuildTrace(false);
+    });
+
+    document.getElementById("presetOptimizedBtn").addEventListener("click", () => {
+      toggleAc3.checked = true;
+      toggleMrv.checked = true;
+      toggleDegree.checked = true;
+      toggleLcv.checked = true;
+      toggleFc.checked = true;
+      rebuildTrace(false);
+    });
+
+    document.getElementById("presetNaiveBtn").addEventListener("click", () => {
+      toggleAc3.checked = false;
+      toggleMrv.checked = false;
+      toggleDegree.checked = false;
+      toggleLcv.checked = false;
+      toggleFc.checked = false;
+      rebuildTrace(false);
+    });
+
+    document.getElementById("presetFcMrvBtn").addEventListener("click", () => {
+      toggleAc3.checked = false;
+      toggleMrv.checked = true;
+      toggleDegree.checked = true;
+      toggleLcv.checked = false;
+      toggleFc.checked = true;
+      rebuildTrace(false);
+    });
+
+    presetSelect.addEventListener("change", () => {
+      const val = presetSelect.value;
+      if (val === "armenia_standard") {
+        currentEdges = DEFAULT_EDGES.map(e => [...e]);
+        numColors = 4;
+      } else if (val === "hub_k4_unsat") {
+        currentEdges = [...DEFAULT_EDGES.map(e => [...e]), ["AG", "AT"]];
+        numColors = 3;
+      } else if (val === "central_clique_k4") {
+        currentEdges = [
+          ["KT", "YV"], ["KT", "AT"], ["KT", "AG"],
+          ["YV", "AT"], ["YV", "AG"], ["AT", "AG"],
+          ["LO", "KT"], ["TV", "KT"], ["GH", "KT"], ["AR", "AT"], ["VD", "AT"], ["VD", "SY"]
+        ];
+        numColors = 4;
+      } else if (val === "sparse_tree_like") {
+        currentEdges = [
+          ["SH", "LO"], ["LO", "TV"], ["TV", "GH"], ["GH", "VD"], ["VD", "SY"],
+          ["SH", "AG"], ["AG", "KT"], ["KT", "YV"], ["YV", "AR"], ["AR", "AT"], ["AT", "KT"], ["KT", "LO"]
+        ];
+        numColors = 3;
+      }
+      updateColorButtons();
+      rebuildTrace(false);
+    });
+
+    // Custom Edge Editor Setup
+    const customEdgePanel = document.getElementById("customEdgePanel");
+    const edgeFromSelect = document.getElementById("edgeFromSelect");
+    const edgeToSelect = document.getElementById("edgeToSelect");
+
+    for (const r of REGIONS) {
+      const o1 = document.createElement("option");
+      o1.value = r.id;
+      o1.textContent = `${r.id} (${r.name})`;
+      edgeFromSelect.appendChild(o1);
+
+      const o2 = document.createElement("option");
+      o2.value = r.id;
+      o2.textContent = `${r.id} (${r.name})`;
+      edgeToSelect.appendChild(o2);
+    }
+    edgeToSelect.selectedIndex = 1;
+
+    document.getElementById("toggleCustomEdgeModeBtn").addEventListener("click", () => {
+      customEdgePanel.classList.toggle("hidden");
+    });
+
+    document.getElementById("addEdgeBtn").addEventListener("click", () => {
+      const u = edgeFromSelect.value;
+      const v = edgeToSelect.value;
+      if (u === v) return;
+      const exists = currentEdges.some(([a, b]) => (a === u && b === v) || (a === v && b === u));
+      if (!exists) {
+        currentEdges.push([u, v]);
+        rebuildTrace(false);
+      }
+    });
+
+    document.getElementById("removeEdgeBtn").addEventListener("click", () => {
+      const u = edgeFromSelect.value;
+      const v = edgeToSelect.value;
+      currentEdges = currentEdges.filter(([a, b]) => !((a === u && b === v) || (a === v && b === u)));
+      rebuildTrace(false);
+    });
+
+    document.getElementById("resetArmeniaEdgesBtn").addEventListener("click", () => {
+      currentEdges = DEFAULT_EDGES.map(e => [...e]);
+      rebuildTrace(false);
+    });
+
+    // Initial Boot
+    updateColorButtons();
+    rebuildTrace(false);
+  </script>
+</body>
+</html>
